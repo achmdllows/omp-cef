@@ -1,6 +1,7 @@
 #include "manager.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 
@@ -1491,7 +1492,7 @@ void BrowserManager::OnPaint(int id, const void* buffer, int width, int height, 
     {
         std::lock_guard<std::mutex> lock(pending_paint.mutex);
         const size_t buffer_size = static_cast<size_t>(width) * static_cast<size_t>(height) * 4;
-        const bool use_dirty_rects = instance->mode == RenderMode::Overlay2D && dirtyRects && dirtyRectCount > 0;
+        const bool use_dirty_rects = instance->mode != RenderMode::WorldObject3D && dirtyRects && dirtyRectCount > 0;
         const bool size_changed = pending_paint.width != width || pending_paint.height != height || pending_paint.pixels.size() != buffer_size;
 
         pending_paint.width = width;
@@ -1546,6 +1547,12 @@ void BrowserManager::OnPaint(int id, const void* buffer, int width, int height, 
 
 void BrowserManager::SendExternalBeginFrames()
 {
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point last_begin_frame{};
+    const auto now = Clock::now();
+    if (now - last_begin_frame < std::chrono::milliseconds(12))
+        return;
+
     if (!CefCurrentlyOn(TID_UI))
     {
         bool expected = false;
@@ -1553,10 +1560,16 @@ void BrowserManager::SendExternalBeginFrames()
             return;
 
         if (!CefPostTask(TID_UI, base::BindOnce(&BrowserManager::DispatchExternalBeginFramesOnUi, base::Unretained(this))))
+        {
             begin_frame_task_pending_.store(false, std::memory_order_release);
+            return;
+        }
+
+        last_begin_frame = now;
         return;
     }
 
+    last_begin_frame = now;
     DispatchExternalBeginFramesOnUi();
 }
 
