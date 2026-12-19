@@ -1,0 +1,17 @@
+name: Build Server Plugin
+on:
+  workflow_dispatch:
+jobs:
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: ServerOmp,  arch: x86 }
+          - { target: ServerOmp,  arch: x64 }
+          - { target: ServerSamp, arch: x86 }
+    uses: ./.github/workflows/build-server-reusable.yml
+    with:
+      target: ${{ matrix.target }}
+      arch: ${{ matrix.arch }}
+      build-type: Release
